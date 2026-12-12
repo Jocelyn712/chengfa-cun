@@ -356,7 +356,7 @@ function factGrid() {
 
 function parentHTML() {
   const wl = Object.entries(S.wrong).sort((a, b) => b[1] - a[1]).slice(0, 15);
-  return `<section class="parent nz"><h1>家長頁</h1>
+  return `<section class="parent"><h1>家長頁</h1>
   <h2>學校教到第幾單元？（翰林二上）</h2>
   <p>只會打開教過的單元，魔王的總複習也只出打開的單元。</p>
   <div class="upto">${UNITS.map(U =>
@@ -481,17 +481,13 @@ document.addEventListener('click', e => {
   }
 });
 
-// 全注音：畫面上新出現的國字都標注音（家長頁 .nz 不標）
-annotate(document.body);
+// 注音只標在題目和答案選項上，其他地方不標
+const ZY_AREA = '.qp, .opts';
 new MutationObserver(muts => {
-  for (const m of muts) {
-    if (m.type === 'characterData') { const p = m.target.parentNode; if (p && !p.closest('.zw')) annotate(p); continue; }
-    for (const n of m.addedNodes) {
-      if (n.nodeType === 1 && !n.classList.contains('zw')) annotate(n);
-      else if (n.nodeType === 3 && n.parentNode && !n.parentNode.closest('.zw')) annotate(n.parentNode);
-    }
+  for (const m of muts) for (const n of m.addedNodes) {
+    if (n.nodeType === 1 && !n.classList.contains('zw')) annotate(n, ZY_AREA);
   }
-}).observe(document.body, { childList: true, subtree: true, characterData: true });
+}).observe(app, { childList: true, subtree: true });
 
 window.addEventListener('hashchange', () => { if (location.hash === '#parent') go('parent'); });
 if (location.hash === '#parent') view = 'parent';

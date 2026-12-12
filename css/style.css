@@ -35,7 +35,7 @@ svg.brick { width: 20px; height: 18px; vertical-align: -3px; }
 
 /* 頂部 */
 .top {
-  position: sticky; top: 0; z-index: 5;
+  position: sticky; top: 0; z-index: 30; /* 比彈出視窗（.ov 20）高，彈出時上方列也點得到 */
   display: flex; align-items: center; gap: 10px;
   padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
   background: var(--yellow); border-bottom: 4px solid var(--ink);
@@ -46,9 +46,13 @@ svg.brick { width: 20px; height: 18px; vertical-align: -3px; }
 .logo-block::before { left: 1px; } .logo-block::after { right: 1px; }
 nav { display: flex; gap: 4px; }
 nav button { border: 0; background: none; font-size: 18px; font-weight: 900; padding: 10px 12px; border-radius: 12px; }
-nav button[aria-current] { background: #fff; box-shadow: inset 0 0 0 3px var(--ink); }
+nav button { position: relative; color: #5c5470; }
+/* 目前這一頁：粗底線標示「你在這裡」，不做成方框，免得看起來像要按的按鈕 */
+nav button[aria-current] { color: var(--ink); }
+nav button[aria-current]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 5px; border-radius: 3px; background: var(--ink); }
 .purse { margin-left: auto; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; background: #fff; border: 3px solid var(--ink); border-radius: 12px; font-size: 20px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; background: #fff; border: 3px solid var(--ink); border-radius: 12px; font: inherit; font-size: 20px; color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.chip:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .chip svg { width: 22px; height: 20px; }
 #app { max-width: 1080px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-left)) 24px; }
 .foot { display: flex; justify-content: center; padding: 8px 16px max(20px, env(safe-area-inset-bottom)); }
@@ -95,7 +99,7 @@ svg.hero.big { width: 220px; } svg.hero.mid { width: 120px; flex: none; }
 .sosline { margin-top: 6px; font-weight: 900; color: #c92a2a; }
 .zone { margin: 22px 4px 10px; }
 .zone small { font-size: 15px; color: var(--soft); margin-left: 6px; }
-.road { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.road { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
 .foe {
   position: relative; display: flex; gap: 10px; align-items: center; text-align: left;
   background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 10px; box-shadow: 0 4px 0 var(--ink);
@@ -103,9 +107,9 @@ svg.hero.big { width: 220px; } svg.hero.mid { width: 120px; flex: none; }
 .foe:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 .foe .fv { width: 76px; flex: none; }
 .foe .ft { display: grid; gap: 2px; }
-.foe small { font-size: 15px; color: var(--soft); font-weight: 700; }
-.foe b { font-size: 22px; }
-.foe em { font-size: 14px; font-style: normal; color: var(--soft); }
+.foe small { font-size: 13px; color: var(--soft); font-weight: 700; }
+.foe b { font-size: 19px; }
+.foe em { font-size: 12px; font-style: normal; color: var(--soft); }
 .foe.lock { background: #f1f3f5; box-shadow: 0 4px 0 #adb5bd; border-color: #adb5bd; }
 .foe.boss { background: #343a40; color: #fff; grid-column: 1 / -1; }
 .foe.boss small, .foe.boss em { color: #ced4da; }
@@ -260,6 +264,5 @@ textarea { width: 100%; border: 2px solid var(--ink); border-radius: 10px; paddi
 .zy b { font-weight: 700; line-height: 1; height: 1em; width: .42em; align-self: flex-end; transform: translateY(.18em); }
 .zy .lt { line-height: .6; transform: translateY(.12em); }
 /* 小字（導覽、晶片、說明）注音放大一點才看得到 */
-header .zy, .chip .zy, .hpb .zy, small .zy, .tabs .zy, footer .zy { font-size: max(.46em, 10px); }
 .qp.big .zy { font-size: .3em; }
 .zw { display: inline; }

@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { ZYC, ZYW, readRun, zhuyinHTML } from '../js/zhuyin.js';
 import { UNITS, BOSS } from '../js/units.js';
 import { UNITS_2B } from '../js/units2b.js';
-import { PARTS, MEDALS } from '../js/parts.js';
 
 const ZY = /^˙?[ㄅ-ㄩ]{1,3}[ˊˇˋ]?$/;
 const cjk = s => [...String(s)].filter(c => /[一-鿿]/.test(c));
@@ -17,19 +15,15 @@ test('注音格式正確', () => {
   }
 });
 
-test('遊戲會出現的每個國字都有注音', () => {
+test('題目和選項裡的每個國字都有注音', () => {
   const miss = new Set();
   const chk = s => cjk(s).forEach(c => { if (!ZYC[c]) miss.add(c); });
   for (const U of [...UNITS, ...UNITS_2B, BOSS]) {
-    chk(U.name); chk(U.foe);
     for (const g of U.gen || []) for (const b of [1, 2, 3]) for (let i = 0; i < 300; i++) {
       const q = g({ b, state: { facts: {} } });
       chk(q.p); if (q.kind !== 'pic') q.opts.forEach(chk);
     }
   }
-  for (const p of Object.values(PARTS)) { chk(p.name); Object.values(p.list).forEach(v => chk(JSON.stringify(v))); }
-  MEDALS.forEach(m => chk(JSON.stringify(m)));
-  for (const f of ['js/main.js', 'index.html']) chk(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/<!--[\s\S]*?-->/g, ''));
   assert.deepEqual([...miss], []);
 });
 

@@ -102,16 +102,16 @@ export function zhuyinHTML(text) {
   });
 }
 
-// 把 root 底下的文字都加上注音。SVG、輸入框、家長頁（.nz）和已經標過的不動。
-export function annotate(root) {
+// 把 root 底下的文字加上注音。只標在 only（CSS 選擇器）裡面的字；SVG、輸入框和已經標過的不動。
+export function annotate(root, only = null) {
   if (!root) return;
   const skip = n => {
     for (let p = n.parentNode; p && p !== root.parentNode; p = p.parentNode) {
       const name = p.nodeName;
       if (name === 'svg' || name === 'SCRIPT' || name === 'STYLE' || name === 'TEXTAREA' || name === 'INPUT' || name === 'OPTION') return true;
-      if (p.classList && (p.classList.contains('zw') || p.classList.contains('nz'))) return true;
+      if (p.classList && p.classList.contains('zw')) return true;
     }
-    return false;
+    return !!only && !n.parentNode.closest(only);
   };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: n => (CJK.test(n.nodeValue) && !skip(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
