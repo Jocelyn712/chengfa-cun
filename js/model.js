@@ -1,238 +1,246 @@
-import {
-  ACROSS_SIZES, BRIDGE, MAX_LEVEL, NEW_SIZES, REWARD, SIZES, STALE_DAYS, UPGRADE_COST,
-} from './data.js';
+// 存檔、獎勵規則、求救信號、備份碼。不碰畫面，可以在 node 裡測試。
+import { DEFAULTS, MEDALS, PARTS, REWARD, SHOP } from './parts.js';
+import { BOSS, UNITS } from './units.js';
 
-export const STORAGE_KEY = 'kaimath-village-v1';
-const BACKUP_PREFIX = 'KAIMATH1:';
-// 2：木材改成分地點存（舊存檔會自動轉過來）。
-export const VERSION = 2;
+export const STORAGE_KEY = 'kaimath-hero-v1';
+export const OLD_VILLAGE_KEY = 'kaimath-village-v1';
+const BACKUP_PREFIX = 'KAIHERO1:';
+export const VERSION = 1;
 
-export const factKey = (size, count) => `${size}×${count}`;
-export const product = (size, count) => `${size}×${count}＝${size * count}`;
-export const repeatedSum = (size, count) =>
-  `${Array(count).fill(size).join('＋')}＝${size * count}`;
+// 獎勵規則（參考「數字陀螺對決」，加上乘法村驗證過的「沒熟的題目永遠給滿額」）。
+export const HP = [5, 7, 9];          // 熱身賽、正式賽、冠軍賽，對手的能量
+export const BOSS_EXTRA = 3;
+export const COINS = { first: 5, redo: 4, after: 1 }; // 一次答對、再挑戰答對、答錯後才答對
+export const WIN_FIRST = [20, 30, 40];
+export const WIN_AGAIN = 10;
+export const SOS_DAYS = 3;
+export const SOS_BONUS = 10;
+export const CHARGE_DOUBLE = 80;      // 蓄力條到 80% 以上，第一擊兩倍
 
-export const allFacts = () =>
-  SIZES.flatMap(size => Array.from({ length: 9 }, (_, i) => ({ size, count: i + 1 })));
+export function freshState() {
+  return {
+    version: VERSION,
+    created: false,
+    name: '',
+    hero: { ...DEFAULTS, color: '#e03131', color2: '#1c7ed6' },
+    owned: Object.fromEntries(Object.entries(DEFAULTS).map(([t, k]) => [t, [k]]).concat([['paint', []]])),
+    bricks: 0,
+    wins: {},
+    st: { ok: 0, combo: 0, best: 0, perfect: 0, battles: 0 },
+    facts: {},        // 九九每一句：{ ok, miss, last: 'ok' | 'miss' }
+    stats: {},        // 每個單元：{ ok, miss }
+    wrong: {},        // 答錯過的題目文字 → 次數（家長頁看）
+    upto: 10,         // 二上開放到第幾單元（學校教到哪裡）
+    visited: {},      // 每個對手上次打是哪一天，用來算求救信號
+    medals: {},
+    gift: null,       // 乘法村轉過來的禮物，還沒領就留著
+    backupAt: null,
+  };
+}
 
-// 走到對岸了沒。對岸的 6～9 要過橋才去得了。
-export const crossedRiver = state => Boolean(state.bridge.segments[1].flagged);
-export const isUnlocked = (state, size) =>
-  !ACROSS_SIZES.includes(size) || crossedRiver(state);
+export function revive(saved) {
+  if (!saved || saved.version !== VERSION) return null;
+  const base = freshState();
+  const s = { ...base, ...saved };
+  s.hero = { ...base.hero, ...saved.hero };
+  s.owned = { ...base.owned, ...saved.owned };
+  s.st = { ...base.st, ...saved.st };
+  return s;
+}
 
-// 只記到日，不記時間，這樣「隔天」就是真的隔一天，不是過了 24 小時。
+export function load(storage) {
+  let s = null;
+  try { s = revive(JSON.parse(storage.getItem(STORAGE_KEY) || 'null')); } catch { s = null; }
+  if (s) return s;
+  s = freshState();
+  try {
+    const old = JSON.parse(storage.getItem(OLD_VILLAGE_KEY) || 'null');
+    if (old) fromVillage(s, old);
+  } catch { /* 舊存檔壞了就不轉 */ }
+  return s;
+}
+
+export function save(storage, s) {
+  try { storage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch { /* 空間滿了也不要讓遊戲壞掉 */ }
+}
+
+// 乘法村的進度不丟：自己答對過的九九算熟了，蓋的房子換成積木，再送一個「乘法村」胸章。
+// 舊存檔本身不動，想回頭看還在。
+export function fromVillage(s, old) {
+  let mastered = 0;
+  for (const [key, e] of Object.entries(old.records || {})) {
+    if (!/^\d×\d$/.test(key)) continue;
+    const tried = (e.independent || 0) + (e.supported || 0) + (e.explored || 0) > 0;
+    if (!tried) continue;
+    const ok = e.last === 'independent';
+    s.facts[key] = { ok: ok ? 1 : 0, miss: ok ? 0 : 1, last: ok ? 'ok' : 'miss' };
+    if (ok) mastered++;
+  }
+  const levels = Object.values(old.levels || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+  s.gift = { bricks: 30 + mastered * 2 + levels * 5, mastered, levels };
+  if (!s.owned.emblem.includes('house')) s.owned.emblem.push('house');
+  return s;
+}
+
+export function claimGift(s) {
+  if (!s.gift) return 0;
+  const n = s.gift.bricks;
+  s.bricks += n;
+  s.gift = null;
+  return n;
+}
+
+/* ───────── 日期 ───────── */
 export function today(now = new Date()) {
   const pad = n => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
-
 export function daysSince(date, now = new Date()) {
   if (!date) return 0;
   return Math.round((new Date(`${today(now)}T00:00:00`) - new Date(`${date}T00:00:00`)) / 864e5);
 }
 
-// 🌿 去過、還沒蓋滿、又幾天沒回去的地點會長草。蓋滿的不長草，木材對它已經沒用了。
-export function isWeedy(state, size, now = new Date()) {
-  if (!isUnlocked(state, size) || state.levels[size] >= MAX_LEVEL) return false;
-  const last = state.visited?.[size];
-  return Boolean(last) && daysSince(last, now) >= STALE_DAYS;
+/* ───────── 開放與勝場 ───────── */
+export const won = (s, id, b) => ((s.wins[id] || [])[b - 1] || 0) > 0;
+export const unitDone = (s, id) => won(s, id, 3);
+export const unitOpen = (s, U) => U.id === 'boss' ? bossOpen(s) : U.no <= s.upto;
+export const openUnits = s => UNITS.filter(U => U.id !== 'boss' && unitOpen(s, U));
+// 魔王：打開的對手全部打贏冠軍賽。
+export const bossOpen = s => openUnits(s).length > 0 && openUnits(s).every(U => unitDone(s, U.id));
+export const roundOpen = (s, id, b) => b === 1 || won(s, id, b - 1);
+export const maxHp = (id, b) => HP[b - 1] + (id === BOSS.id ? BOSS_EXTRA : 0);
+
+// 🚨 求救信號：打過、還沒全破、又幾天沒回去的對手。回去打就解除並多拿積木，不扣任何東西。
+export function isSOS(s, U, now = new Date()) {
+  if (U.id === 'boss' || !unitOpen(s, U) || unitDone(s, U.id)) return false;
+  const last = s.visited[U.id];
+  return Boolean(last) && daysSince(last, now) >= SOS_DAYS;
+}
+export const sosList = (s, now = new Date()) => UNITS.filter(U => isSOS(s, U, now));
+
+/* ───────── 對戰 ───────── */
+export function newBattle(s, U, b, now = new Date()) {
+  const hp = maxHp(U.id, b);
+  return { id: U.id, b, hp, max: hp, redo: [], recent: [], mist: 0, earned: 0, bonus: 0, sos: isSOS(s, U, now), q: null, miss: 0 };
 }
 
-export const weedyPlaces = (state, now = new Date()) =>
-  SIZES.filter(size => isWeedy(state, size, now));
-
-export function visit(state, size, now = new Date()) {
-  state.visited[size] = today(now);
+// 蓄力：力量條 0～100，80 以上第一擊兩倍。
+export function charge(B, power) {
+  B.bonus = power >= CHARGE_DOUBLE ? 1 : 0;
+  return B.bonus;
 }
 
-export function freshState() {
-  return {
-    version: VERSION,
-    session: 1,
-    step: 0,
-    // 木材分地點存：在鞋店幫忙拿到的木材，只能拿來蓋鞋店。
-    stock: Object.fromEntries(SIZES.map(size => [size, 0])),
-    levels: Object.fromEntries(SIZES.map(size => [size, 0])),
-    // 每個地點上次去是哪一天，用來算長草。
-    visited: {},
-    bridge: {
-      position: 0, // 0 起點、1 小島、2 對岸
-      segments: BRIDGE.segments.map(rows => ({
-        rows, planks: 0, extra: 0, flagged: false, hint: 0, missed: false, draft: '', note: '',
-      })),
-    },
-    free: { size: 6, rows: 1 },
-    missions: {},
-    records: {},
-    today: null,
-    eggDue: null,
-    active: null,
-    backupAt: null,
-  };
-}
-
-// 讀進舊存檔時補上缺的欄位，並把這次開啟算成新的一回。
-export function revive(saved) {
-  if (!saved || (saved.version !== 1 && saved.version !== VERSION)) return null;
-  const base = freshState();
-  const state = { ...base, ...saved, version: VERSION };
-  state.levels = { ...base.levels, ...saved.levels };
-  state.stock = { ...base.stock, ...saved.stock };
-  state.visited = { ...base.visited, ...saved.visited };
-  // 版本 1 的木材是共用的一堆，平均分給八個地點。
-  if (saved.version === 1) {
-    const each = Math.floor((saved.wood ?? 0) / SIZES.length);
-    for (const size of SIZES) state.stock[size] = each;
+function track(s, B, q, ok) {
+  const st = s.stats[B.id] ?? (s.stats[B.id] = { ok: 0, miss: 0 });
+  st[ok ? 'ok' : 'miss']++;
+  if (q.key) {
+    const f = s.facts[q.key] ?? (s.facts[q.key] = { ok: 0, miss: 0, last: null });
+    f[ok ? 'ok' : 'miss']++;
+    f.last = ok ? 'ok' : 'miss';
   }
-  delete state.wood;
-  state.session = (saved.session ?? 0) + 1;
-  return state;
-}
-
-export function record(state, size, count, outcome) {
-  const key = factKey(size, count);
-  const entry = state.records[key] ??
-    { independent: 0, supported: 0, explored: 0, skipped: 0 };
-  entry[outcome]++;
-  entry.last = outcome;
-  entry.step = ++state.step;
-  entry.session = state.session;
-  state.records[key] = entry;
-  return entry;
-}
-
-const tried = entry => entry && entry.independent + entry.supported + entry.explored > 0;
-
-// 6～9 第一次遇到的算式，先讓孩子動手打開看，不用先答。
-export function isNewFact(state, size, count) {
-  return NEW_SIZES.includes(size) && !tried(state.records[factKey(size, count)]);
-}
-
-// 「用學過的」線索：少一組的算式已經做過，就能從那裡再加一組。
-export function knownBefore(state, size, count) {
-  if (count < 2) return null;
-  return tried(state.records[factKey(size, count - 1)]) ? { size, count: count - 1 } : null;
-}
-
-export function isMastered(entry) {
-  return entry?.last === 'independent';
-}
-
-function isDue(state, entry) {
-  return entry && !isMastered(entry) &&
-    (state.session > entry.session || state.step - entry.step >= 3);
-}
-
-export function eggReady(state) {
-  const due = state.eggDue;
-  return Boolean(due) && (state.session > due.session || state.step - due.step >= 2);
-}
-
-// 一次推薦兩題：先排該回來的（含修橋後的蛋盒），再補 6～9 的新題，最後用 2～5 複習。
-export function recommend(state, random = Math.random) {
-  const queue = [];
-  const has = fact => queue.some(pick => pick.size === fact.size && pick.count === fact.count);
-  const add = fact => { if (fact && queue.length < 2 && !has(fact)) queue.push(fact); };
-  // 橋還沒修好，就只出這岸的 2～5。
-  const facts = allFacts().filter(fact => isUnlocked(state, fact.size));
-  const entryOf = fact => state.records[factKey(fact.size, fact.count)];
-
-  if (eggReady(state)) add({ size: 6, count: 3 });
-
-  const due = facts.filter(fact => isDue(state, entryOf(fact)))
-    .sort((a, b) => entryOf(a).step - entryOf(b).step);
-  add(due[0]);
-
-  if (crossedRiver(state)) {
-    const learningOrder = NEW_SIZES.flatMap(size =>
-      [2, 3, 4, 5, 6, 7, 8, 9, 1].map(count => ({ size, count })));
-    add(learningOrder.find(fact => isNewFact(state, fact.size, fact.count)));
+  if (!ok) {
+    s.wrong[q.p] = (s.wrong[q.p] || 0) + 1;
+    const keys = Object.keys(s.wrong);
+    if (keys.length > 60) delete s.wrong[keys[0]];
   }
+}
 
-  // 先打散再排序，分數一樣的（例如都還沒練過）就隨機挑，不會老是從 2×2 開始。
-  const review = facts.filter(fact => fact.size <= 5 && fact.count > 1)
-    .map(fact => ({ fact, order: random() }))
-    .sort((a, b) => reviewScore(entryOf(a.fact)) - reviewScore(entryOf(b.fact)) || a.order - b.order);
-  if (queue.length < 2) add(review[0]?.fact);
-  add(due[1]);
-  // 還沒湊滿兩題就再補複習題（橋還沒修好時，可以出的題目本來就比較少）。
-  for (const item of review) {
-    if (queue.length >= 2) break;
-    add(item.fact);
+// 答錯一個選項：只記一次「這題沒有一次答對」，不扣自己的任何東西。
+export function wrongPick(s, B) {
+  B.miss++;
+  B.mist++;
+}
+
+// 答對：回傳這一下的結果，畫面依此演動畫。
+export function rightPick(s, B, now = new Date()) {
+  const q = B.q, first = B.miss === 0;
+  const out = { first, dmg: 0, coins: 0, held: false, sos: 0 };
+  if (first) {
+    let dmg = 1 + B.bonus;
+    B.bonus = 0;
+    // 還有「再挑戰」沒做完，對手會撐住最後一點，答完才倒下。
+    if (B.redo.length && B.hp - dmg <= 0) { dmg = Math.max(0, B.hp - 1); out.held = true; }
+    B.hp = Math.max(0, B.hp - dmg);
+    out.dmg = dmg;
+    out.coins = q.re ? COINS.redo : COINS.first;
+    s.st.ok++;
+    s.st.combo++;
+    s.st.best = Math.max(s.st.best, s.st.combo);
+    track(s, B, q, true);
+    if (B.sos) { out.sos = SOS_BONUS; B.sos = false; }
+  } else {
+    s.st.combo = 0;
+    B.redo.push({ ...q, re: false, again: true });
+    out.coins = COINS.after;
+    track(s, B, q, false);
   }
-  return queue;
+  s.visited[B.id] = today(now);
+  s.bricks += out.coins + out.sos;
+  B.earned += out.coins + out.sos;
+  return out;
 }
 
-// 越小越該複習：沒練過或沒熟的優先，再來是比較久沒碰的。
-function reviewScore(entry) {
-  if (!entry) return 0;
-  return (isMastered(entry) ? 1000 : 0) + entry.step;
+// 下一題：再挑戰的題目會穿插回來，對手只剩 1 點時一定先出。
+export function takeRedo(B, rand = Math.random) {
+  if (!B.redo.length) return null;
+  if (B.hp <= 1 || rand() < 0.35) return { ...B.redo.shift(), re: true };
+  return null;
 }
 
-export function outcomeOf(mission) {
-  if (mission.hint > 0 || mission.missed) return 'supported';
-  // 第一次遇到的題目，打開箱子數出來的算「動手看過」；沒打開就答對的才算自己答對。
-  return mission.mode === 'explore' && mission.opened > 0 ? 'explored' : 'independent';
+export function finishBattle(s, B) {
+  const arr = s.wins[B.id] || [0, 0, 0];
+  const first = !arr[B.b - 1];
+  arr[B.b - 1] = (arr[B.b - 1] || 0) + 1;
+  s.wins[B.id] = arr;
+  s.st.battles++;
+  const perfect = B.mist === 0;
+  if (perfect) s.st.perfect++;
+  let part = null;
+  if (first) {
+    const [t, k] = REWARD[B.id][B.b - 1];
+    if (!s.owned[t].includes(k)) s.owned[t].push(k);
+    part = [t, k];
+  }
+  const bonus = first ? WIN_FIRST[B.b - 1] : WIN_AGAIN;
+  s.bricks += bonus;
+  B.earned += bonus;
+  return { first, perfect, part, bonus, medals: checkMedals(s) };
 }
 
-// 木材堆在幫忙的那個地點旁邊。
-export function earn(state, size, amount) {
-  state.stock[size] = (state.stock[size] ?? 0) + amount;
-  return amount;
+export function checkMedals(s, now = Date.now()) {
+  const got = [];
+  for (const m of MEDALS) if (!s.medals[m.id] && m.test(s)) { s.medals[m.id] = now; got.push(m); }
+  return got;
 }
 
-export const stockOf = (state, size) => state.stock[size] ?? 0;
-export const totalWood = state =>
-  SIZES.reduce((sum, size) => sum + stockOf(state, size), 0);
-
-// 已經自己答對過的算式再做一次，木材會變少，才不會一直刷最簡單的題目。
-export const rewardFor = (outcome, repeat = false) =>
-  (repeat && outcome !== 'skipped' ? REWARD.repeat : REWARD[outcome]) ?? 0;
-
-export function upgradeCost(state, size) {
-  const level = state.levels[size];
-  return level >= MAX_LEVEL ? null : UPGRADE_COST[level];
+/* ───────── 工坊 ───────── */
+export const owns = (s, t, k) => (s.owned[t] || []).includes(k);
+export function buy(s, t, k) {
+  const item = SHOP.find(([tt, kk]) => tt === t && kk === k);
+  if (!item || owns(s, t, k) || s.bricks < item[2]) return false;
+  s.bricks -= item[2];
+  s.owned[t].push(k);
+  return true;
 }
-
-export function upgrade(state, size) {
-  const cost = upgradeCost(state, size);
-  if (cost === null || stockOf(state, size) < cost) return false;
-  state.stock[size] -= cost;
-  state.levels[size]++;
+export function equip(s, t, k) {
+  if (!PARTS[t] || !owns(s, t, k)) return false;
+  s.hero[t] = k;
   return true;
 }
 
-export function villagerCount(state) {
-  return SIZES.filter(size => state.levels[size] >= MAX_LEVEL).length;
+/* ───────── 備份碼 ───────── */
+export function backupCode(s) {
+  const bytes = new TextEncoder().encode(JSON.stringify(s));
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return BACKUP_PREFIX + btoa(bin);
 }
-
-// 修橋：照排的順序鋪木板，領多的放回岸邊。
-export function placePlanks(segment, amount) {
-  const room = segment.rows * BRIDGE.width - segment.planks;
-  const used = Math.min(room, amount);
-  segment.planks += used;
-  segment.extra += amount - used;
-  return { used, extra: amount - used, missing: room - used };
-}
-
-export const segmentDone = segment => segment.planks >= segment.rows * BRIDGE.width;
-
-export function encodeBackup(state) {
-  const bytes = new TextEncoder().encode(JSON.stringify(state));
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return BACKUP_PREFIX + btoa(binary);
-}
-
-export function decodeBackup(code) {
-  const text = code.trim();
-  if (!text.startsWith(BACKUP_PREFIX)) return null;
+export function restoreCode(code) {
+  const raw = String(code).trim();
+  if (!raw.startsWith(BACKUP_PREFIX)) return null;
   try {
-    const binary = atob(text.slice(BACKUP_PREFIX.length));
-    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-    const saved = JSON.parse(new TextDecoder().decode(bytes));
-    return saved?.version === 1 || saved?.version === VERSION ? saved : null;
-  } catch {
-    return null;
-  }
+    const bin = atob(raw.slice(BACKUP_PREFIX.length));
+    const json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    return revive(JSON.parse(json));
+  } catch { return null; }
 }
