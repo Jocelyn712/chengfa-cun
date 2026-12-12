@@ -95,7 +95,7 @@ svg.hero.big { width: 220px; } svg.hero.mid { width: 120px; flex: none; }
 .sosline { margin-top: 6px; font-weight: 900; color: #c92a2a; }
 .zone { margin: 22px 4px 10px; }
 .zone small { font-size: 15px; color: var(--soft); margin-left: 6px; }
-.road { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.road { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .foe {
   position: relative; display: flex; gap: 10px; align-items: center; text-align: left;
   background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 10px; box-shadow: 0 4px 0 var(--ink);
@@ -103,9 +103,9 @@ svg.hero.big { width: 220px; } svg.hero.mid { width: 120px; flex: none; }
 .foe:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
 .foe .fv { width: 76px; flex: none; }
 .foe .ft { display: grid; gap: 2px; }
-.foe small { font-size: 13px; color: var(--soft); font-weight: 700; }
-.foe b { font-size: 19px; }
-.foe em { font-size: 12px; font-style: normal; color: var(--soft); }
+.foe small { font-size: 15px; color: var(--soft); font-weight: 700; }
+.foe b { font-size: 22px; }
+.foe em { font-size: 14px; font-style: normal; color: var(--soft); }
 .foe.lock { background: #f1f3f5; box-shadow: 0 4px 0 #adb5bd; border-color: #adb5bd; }
 .foe.boss { background: #343a40; color: #fff; grid-column: 1 / -1; }
 .foe.boss small, .foe.boss em { color: #ced4da; }
@@ -250,3 +250,16 @@ textarea { width: 100%; border: 2px solid var(--ink); border-radius: 10px; paddi
   .qp.big { font-size: 38px; }
   .hpb.foe { min-width: 140px; }
 }
+
+/* ───────── 全注音（課本直排：字的右邊一欄注音，聲調在注音右邊） ───────── */
+.zc { display: inline-flex; align-items: center; vertical-align: middle; margin: 0 .04em; line-height: 1.15; }
+.zy { display: inline-flex; align-items: stretch; margin-left: .06em; font-size: max(.34em, 10px); font-weight: 700; line-height: 1.02; -webkit-text-stroke: 0; letter-spacing: 0; }
+.zy i, .zy b { font-style: normal; display: block; }
+.zs { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+/* PingFang 的聲調畫在字框上緣，往下移才會落在最後一個符號旁邊 */
+.zy b { font-weight: 700; line-height: 1; height: 1em; width: .42em; align-self: flex-end; transform: translateY(.18em); }
+.zy .lt { line-height: .6; transform: translateY(.12em); }
+/* 小字（導覽、晶片、說明）注音放大一點才看得到 */
+header .zy, .chip .zy, .hpb .zy, small .zy, .tabs .zy, footer .zy { font-size: max(.46em, 10px); }
+.qp.big .zy { font-size: .3em; }
+.zw { display: inline; }

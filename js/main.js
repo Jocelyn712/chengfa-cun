@@ -1,5 +1,6 @@
 import { BOSS, UNITS, genQ, unitById } from './units.js';
 import { shuf } from './qkit.js';
+import { annotate } from './zhuyin.js';
 import { BASE_COLORS, MEDALS, PAINT, PARTS, REWARD, SHOP } from './parts.js';
 import { BRICK, badgeSVG, colorOf, heroSVG, villainSVG } from './art.js';
 import {
@@ -164,8 +165,8 @@ function nextQ() {
 
 function arenaHTML() {
   const U = B.U;
-  return `<div class="arena"><div class="hpb me"><b>${esc(S.name)}</b><span>${BRICK} +${B.earned}</span></div>
-   <div class="hpb foe"><b>${esc(U.foe)}</b><div class="bar"><i style="width:${(B.hp / B.max) * 100}%"></i></div><span>能量 ${B.hp}</span></div>
+  return `<div class="arena"><div class="hpb me"><b>${esc(S.name)}</b><span class="earn">${BRICK} +${B.earned}</span></div>
+   <div class="hpb foe"><b>${esc(U.foe)}</b><div class="bar"><i style="width:${(B.hp / B.max) * 100}%"></i></div><span class="hpn">能量 ${B.hp}</span></div>
    <div class="stage"><div class="pl" id="pl">${heroSVG(S.hero, { cls: 'bob' })}</div><div class="op" id="op">${villainSVG(U, { cls: 'idle' })}</div></div></div>`;
 }
 
@@ -217,9 +218,9 @@ function attack(dmg) {
     if (dmg) { op.classList.remove('hurt'); void op.offsetWidth; op.classList.add('hurt'); }
     const bar = $('.hpb.foe .bar i');
     if (bar) bar.style.width = `${(B.hp / B.max) * 100}%`;
-    const sp = $('.hpb.foe span');
+    const sp = $('.hpb.foe .hpn');
     if (sp) sp.textContent = `能量 ${B.hp}`;
-    const me = $('.hpb.me span');
+    const me = $('.hpb.me .earn');
     if (me) me.innerHTML = `${BRICK} +${B.earned}`;
     $('#brick-count').textContent = S.bricks;
   }, 260);
@@ -355,7 +356,7 @@ function factGrid() {
 
 function parentHTML() {
   const wl = Object.entries(S.wrong).sort((a, b) => b[1] - a[1]).slice(0, 15);
-  return `<section class="parent"><h1>家長頁</h1>
+  return `<section class="parent nz"><h1>家長頁</h1>
   <h2>學校教到第幾單元？（翰林二上）</h2>
   <p>只會打開教過的單元，魔王的總複習也只出打開的單元。</p>
   <div class="upto">${UNITS.map(U =>
@@ -479,6 +480,18 @@ document.addEventListener('click', e => {
       break;
   }
 });
+
+// 全注音：畫面上新出現的國字都標注音（家長頁 .nz 不標）
+annotate(document.body);
+new MutationObserver(muts => {
+  for (const m of muts) {
+    if (m.type === 'characterData') { const p = m.target.parentNode; if (p && !p.closest('.zw')) annotate(p); continue; }
+    for (const n of m.addedNodes) {
+      if (n.nodeType === 1 && !n.classList.contains('zw')) annotate(n);
+      else if (n.nodeType === 3 && n.parentNode && !n.parentNode.closest('.zw')) annotate(n.parentNode);
+    }
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
 
 window.addEventListener('hashchange', () => { if (location.hash === '#parent') go('parent'); });
 if (location.hash === '#parent') view = 'parent';
